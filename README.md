@@ -13,3 +13,10 @@ Projects and team data are stored in this browser. Export a project JSON backup 
 ## Deployment
 
 Import the repository on Vercel as Other, no build step. Set GEMINI_API_KEY for the server function, never in browser code. GEMINI_MODEL is optional. No credentials belong in Git.
+
+
+## Kolaborasi dalam rapat
+
+Pilih proyek, buka Ruang rapat, lalu bagikan tautan dan kata sandi secara terpisah. Host dapat memilih Bagikan papan. Peserta bisa mengubah status tugas selama berbagi aktif. Host memeriksa prasyarat dan menyimpan perubahan di browser. Hindari mengedit proyek dari tab lain selama rapat. Berhenti berbagi menghapus tampilan papan di sesi tamu, tetapi tidak dapat menarik salinan yang dibuat peserta.
+
+Rangkum sekarang mengirim teks yang terkumpul ke Gemini setelah konfirmasi dan membagikan hasil kepada peserta, termasuk yang bergabung kemudian. Draf notulen setelah rapat disimpan di sessionStorage tab hingga disetujui atau dihapus. Ekspor proyek untuk mencadangkan hasil. Tidak ada sinkronisasi cloud setelah host keluar.

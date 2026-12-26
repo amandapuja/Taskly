@@ -1,3 +1,4 @@
+import {collaboration} from './collab.mjs'
 const $=id=>document.getElementById(id)
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('')
 function library(){
@@ -10,14 +11,14 @@ function library(){
   document.head.append(s)
  })
 }
-export function room(root,brand,toast,finish){
+export function room(root,brand,toast,project,save,finish){
  const code=location.hash.split('/')[1],host=!code,id=code||crypto.randomUUID()
  const link=location.origin+location.pathname+'#meet/'+id
- let peer,stream,rec,timer,dead=false,active=false,typing=false,lines=[],people={},secret,me,server,attempt=0
+ let teamPanel,peer,stream,rec,timer,dead=false,active=false,typing=false,lines=[],people={},secret,me,server,attempt=0
  const guests=new Map(),calls=new Map(),videos=new Map()
  root.innerHTML='<div class="studio"><header class="frame top">'+brand+'<a class="secondary" href="#note">Catatan rapat</a></header><main class="frame"><form id="lobby" class="box"><small>TASKLY MEET</small><h2>'+(host?'Buat ruang rapat':'Gabung ke rapat')+'</h2><p>'+(host?'Bagikan tautan dan kata sandi secara terpisah setelah masuk. Tetap di ruangan selama rapat.':'Gunakan kata sandi dari penyelenggara.')+'</p><label>Nama Anda<input id="myname" required maxlength="45" autocomplete="name"></label><label>Kata sandi ruang<input type="password" id="pass" required minlength="8" maxlength="80" placeholder="Minimal 8 karakter" autocomplete="off"></label><label class="inline"><input type="checkbox" id="cam"> Aktifkan kamera</label><small>Mikrofon diperlukan dan awalnya dibisukan. Audio dan video terhubung langsung antarperangkat melalui WebRTC. PeerJS membantu koneksi. Maksimal 6 peserta. Transkrip dan pesan bisa disimpan peserta lain.</small><button class="primary" id="enter">'+(host?'Buka ruang':'Gabung')+' →</button><p id="warn" role="alert"></p></form><div id="live" hidden><header><h2>Ruang rapat</h2><b id="count"></b></header><div class="session"><section><div id="grid"></div><div class="actions controls"><button id="mic" class="primary">Nyalakan mikrofon</button><button id="camera" class="secondary">Matikan kamera</button><button id="copy" class="secondary">Salin tautan</button><button id="exit" class="bare">Keluar</button></div><p id="status" role="status"></p><input id="invite" aria-label="Tautan rapat" readonly hidden></section><section class="box transcript"><h3>Transkrip bersama</h3><small>Aktifkan di setiap perangkat dengan izin peserta. Pengenalan suara browser dapat memproses audio di server penyedia.</small><button class="bare" id="speech">Aktifkan transkrip saya</button><small id="hint"></small><div id="log" aria-live="polite"></div><form class="actions" id="chat"><input id="message" placeholder="Tulis catatan bersama…" maxlength="600" required><button class="primary">Kirim</button></form><button class="secondary" id="download">Unduh transkrip</button><label class="inline"><input id="ai" type="checkbox"> Kirim transkrip ke Gemini saat selesai untuk rangkuman dan usulan tugas</label><button class="primary" id="wrap">Selesai & tinjau catatan →</button></section></div></div></main></div>'
  function clean(){
-  attempt++;clearTimeout(timer);typing=false;rec?.abort();rec=null
+  teamPanel?.end();attempt++;clearTimeout(timer);typing=false;rec?.abort();rec=null
   stream?.getTracks().forEach(t=>t.stop());peer?.destroy();active=false
   calls.clear();videos.clear();guests.clear()
  }
@@ -73,7 +74,7 @@ export function room(root,brand,toast,finish){
  }
  function send(s){if(host)record(peer.id,s);else if(server.open)server.send(s);else toast('Ruang telah ditutup.')}
  function ready(){
-  clearTimeout(timer);active=true;$('lobby').hidden=true;$('live').hidden=false
+  teamPanel=collaboration({host,project,save,toast,broadcast,send,lines});clearTimeout(timer);active=true;$('lobby').hidden=true;$('live').hidden=false
   $('camera').hidden=!stream.getVideoTracks().length
   $('status').textContent=host?'Ruang aktif. Salin tautan dan berikan kata sandi kepada tim.':'Terhubung ke ruang rapat.'
  }
@@ -105,10 +106,14 @@ export function room(root,brand,toast,finish){
     c.on('open',()=>{
      if(guests.size>=5){c.close();return}
      guests.set(c.peer,c);people[c.peer]=c.metadata.name.slice(0,45)
-     c.send({history:lines.slice(-150)});roster()
+     c.send({history:lines.slice(-150),...teamPanel.state(),members:people});roster()
     })
-    c.on('data',s=>record(c.peer,s))
-    c.on('close',()=>{if(!dead&&guests.delete(c.peer)){delete people[c.peer];roster()}})
+    c.on('data',s=>{
+     if(guests.get(c.peer)!==c)return
+     if(s?.move)teamPanel.accept(s.move,people[c.peer],c)
+     else record(c.peer,s)
+    })
+    c.on('close',()=>{if(!dead&&guests.get(c.peer)===c&&guests.delete(c.peer)){delete people[c.peer];roster()}})
    })
    peer.on('open',pid=>{
     if(host){people={[pid]:me};ready();roster();return}
@@ -116,6 +121,7 @@ export function room(root,brand,toast,finish){
     server.on('data',data=>{
      if(dead||token!==attempt)return
      if(data.members){if(!active)ready();list(data.members)}
+     teamPanel?.receive(data)
      if(data.history)data.history.forEach(append)
      if(data.line)append(data.line)
     })

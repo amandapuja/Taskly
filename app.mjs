@@ -16,8 +16,10 @@ const nav=()=>Object.entries(menu).map(([k,v])=>'<a class="'+(page===k?'selected
 const avatar=m=>'<i class="av c'+(m.name.charCodeAt(0)%5)+'">'+esc(m.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())+'</i>'
 let projects=JSON.parse(localStorage.getItem(key)||'null')||[empty()]
 let p=projects.find(x=>x.id===localStorage.getItem('tp'))||projects[0],page,scenario,drafts,mode,search='',filter='',noticeTimer,meeting='',provider='',busy=false
+let stored=localStorage.getItem(key)
 function save(){
- try{localStorage.setItem(key,JSON.stringify(projects));localStorage.setItem('tp',p.id)}
+ try{if(stored!==localStorage.getItem(key)){toast('Proyek berubah di tab lain. Muat ulang sebelum menyimpan.');return false}
+ localStorage.setItem('tp',p.id);const next=JSON.stringify(projects);localStorage.setItem(key,next);stored=next;return true}
  catch{toast('Penyimpanan penuh. Segera ekspor proyek.')}
 }
 function toast(s){const el=$('#notice');el.textContent=s;el.classList.add('on');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.remove('on'),3500)}
@@ -78,18 +80,24 @@ function compare(){
  return '<div class="box"><header><h3>Proyek asli → Skenario</h3>'+btn('reset','Atur ulang','bare')+'</header><p>Ubah satu atau beberapa tugas. Perubahan hanya disimpan ke proyek jika disetujui.</p><div class="comparisons">'+[['Estimasi selesai',a.days?fmt(finishDate(a.days)):'Selesai',b.days?fmt(finishDate(b.days)):'Selesai'],['Hari kerja',a.days,b.days],['Berisiko terlambat',a.late.length,b.late.length],['Tertahan',a.waiting.length,b.waiting.length],['Kelebihan beban',a.over.length,b.over.length]].map(([k,x,y])=>'<span>'+k+'<b>'+x+' → '+y+'</b></span>').join('')+'</div><p>'+p.team.map(m=>esc(m.name)+' '+a.load[m.id]+' → '+b.load[m.id]+' jam').join(' &nbsp; · &nbsp; ')+'</p><small>Estimasi memakai durasi penuh tugas terbuka. Prioritas antrean mengikuti status, waktu tersedia, tenggat, lalu prioritas. Kapasitas dibagi lima hari kerja.</small></div><section class="box"><header><h3>Ubah skenario</h3>'+(changed?btn('apply','Terapkan skenario','primary'):'')+'</header>'+scenario.map((t,i)=>btn('whatif',avatar(who(t.owner))+'<span>'+esc(t.title)+(JSON.stringify(t)!==JSON.stringify(p.tasks[i])?' •':'')+'<small>'+esc(who(t.owner).name)+' · '+t.hours+' jam · '+fmt(t.due)+' · '+labels[state(t,scenario)]+'</small></span>'+(b.late.includes(t)?'<small class="red">Risiko</small>':'')+I('edit'),'taskrow',t.id)).join('')+'</section>'
 }
 function note(){
+ if(!meeting)meeting=sessionStorage.getItem('notes-'+p.id)||''
  if(drafts)return '<section class="box"><header><h3>Tinjau '+drafts.length+' usulan</h3><small>'+provider+'</small></header><div class="recap"><h3>Rangkuman rapat</h3><p>'+esc(summary)+'</p></div><p>Periksa estimasi dan prasyarat. Rekomendasi dapat diubah sebelum masuk ke papan.</p>'+drafts.map(t=>btn('draft',avatar(who(t.owner))+'<span>'+esc(t.title)+'<small>'+esc(who(t.owner).name)+' · '+fmt(t.due)+' · '+t.hours+' jam · '+priorities[t.priority]+' · '+t.deps.length+' prasyarat</small><small>'+explain(t,[...p.tasks,...drafts])+'</small></span>'+I('edit'),'taskrow',t.id)).join('')+'<div class="actions">'+btn('retry','Kembali ke catatan','secondary')+btn('approve','Setujui & simpan '+I('check'),'primary')+'</div></section>'
- return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3><a href="#meet" class="bare">Mulai rapat →</a></header><textarea id="meeting" maxlength="120000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="cloud"> Kirim transkrip ke Gemini untuk rangkuman & tugas</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Analisis rapat','primary')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="recap">'+esc(n.summary)+'</p><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
+ return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3><a href="#meet" class="bare">Mulai rapat →</a></header><textarea id="meeting" maxlength="120000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="cloud"> Kirim transkrip ke Gemini untuk rangkuman & tugas</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Analisis rapat','primary')+btn('discard','Hapus draf','bare')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="recap">'+esc(n.summary)+'</p><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
 }
 function render(){
  cleanup?.();cleanup=null
  if(/^#meet(?:\/[a-f0-9-]{36})?$/.test(location.hash)){
   page='meet'
-  cleanup=room(root,brand,toast,(text,ai)=>{
+  scenario=null
+  cleanup=room(root,brand,toast,p,save,(text,ai)=>{
    auto=!!(text&&ai)
    if(text){
     if(p.demo){p=empty();projects.push(p);save()}
-    meeting=text;drafts=null;summary=''
+    const previous=sessionStorage.getItem('notes-'+p.id)
+    if(previous&&previous!==text){auto=false;toast('Draf sebelumnya ikut ditampilkan. Periksa sebelum menganalisis.')}
+    meeting=previous&&previous!==text&&!auto?previous+'\n\n'+text:text
+    drafts=null;summary=''
+    try{sessionStorage.setItem('notes-'+p.id,meeting)}catch{toast('Segera salin transkrip Anda.')}
    }
    location.hash='note'
   })
@@ -232,7 +240,7 @@ async function analyze(el){
  render()
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='meeting')meeting=e.target.value
+ if(e.target.id==='meeting'){meeting=e.target.value;try{sessionStorage.setItem('notes-'+p.id,meeting)}catch{}}
  if(e.target.id==='search'){search=e.target.value;$('.board').innerHTML=board()}
 })
 document.addEventListener('change',e=>{
@@ -258,11 +266,12 @@ document.addEventListener('click',e=>{
  case 'member':member(id);break
  case 'add':case 'edit':case 'draft':case 'whatif':edit(id,act);break
  case 'close':pop.close();break
+ case 'discard':if(confirm('Hapus draf notulen di tab ini?')){meeting='';sessionStorage.removeItem('notes-'+p.id);render()}break
  case 'extract':analyze(b);break
  case 'retry':drafts=null;render();break
  case 'approve':
   try{plan([...p.tasks,...drafts],p.team)}catch(err){return toast(err.message)}
-  p.notes.unshift({summary,text:meeting,date:iso(),count:drafts.length});p.tasks.push(...drafts);drafts=scenario=null;meeting=search=filter='';save();location.hash='tasks';toast('Catatan dan hasil tinjauan tersimpan.');break
+  p.notes.unshift({summary,text:meeting,date:iso(),count:drafts.length});p.tasks.push(...drafts);if(!save()){p.notes.shift();p.tasks.splice(p.tasks.length-drafts.length);return}sessionStorage.removeItem('notes-'+p.id);drafts=scenario=null;meeting=search=filter='';location.hash='tasks';toast('Catatan dan hasil tinjauan tersimpan.');break
  case 'reset':scenario=null;render();break
  case 'apply':if(confirm('Terapkan skenario ke proyek asli?')){p.tasks=scenario;scenario=null;save();render();toast('Skenario diterapkan.')}break
  }
