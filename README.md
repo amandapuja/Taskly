@@ -8,7 +8,7 @@ Serve this directory over localhost with Node 22+ using `npx vercel dev`. Use `n
 
 ## Privacy
 
-Projects and team data are stored in this browser. Export a project JSON backup before switching devices. No automatic sharing. AI mode sends only meeting text, date and task titles to the server for extraction. Review drafts and edit owners, hours, dates and blockers before applying. Local mode uses sentence rules only.
+Projects and team data are stored in this browser. Export a project JSON backup before switching devices. Meetings use PeerJS Cloud for signaling, WebRTC for media and data, and optional Indonesian browser speech recognition per participant. The organizer must remain online. A new guest gets the last 150 transcript entries. Download the transcript before leaving. Browser speech services may process audio remotely. Use a strong unique room password shared separately. There is no dedicated TURN relay or persistent meeting server. Restrictive networks may prevent direct connections. AI mode sends only meeting text, date and task titles to the server for extraction. Review drafts and edit owners, hours, dates and blockers before applying. Local mode uses sentence rules only.
 
 ## Deployment
 

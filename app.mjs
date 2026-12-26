@@ -1,3 +1,6 @@
+import {room} from './room.mjs'
+let cleanup,auto=false,summary=''
+function empty(){return {id:crypto.randomUUID(),name:'Proyek saya',team:[{id:crypto.randomUUID(),name:'Saya',role:'Project Manager',skills:'',capacity:30}],tasks:[],notes:[]}}
 import {iso,day,finishDate,plan,rank,extract,blocked} from './engine.mjs'
 import {icon as I,art} from './art.mjs'
 const $=s=>document.querySelector(s),root=$('#app'),pop=$('#popup'),key='taskly.v1'
@@ -8,17 +11,10 @@ const menu={overview:'Ringkasan',tasks:'Papan tugas',note:'Catatan rapat',team:'
 const labels={todo:'Antrean',doing:'Dikerjakan',blocked:'Tertahan',done:'Selesai'}
 const priorities=['','Rendah','Sedang','Tinggi']
 const btn=(act,label,cls='',id='')=>'<button type="button" class="'+cls+'" data-do="'+act+'" data-id="'+esc(id)+'">'+label+'</button>'
-const brand='<a class="brand" href="#home"><img src="logo.svg" alt="">Taskly</a>'
+const brand='<a class="brand" href="#home"><img src="wordmark.png" alt="Taskly"></a>'
 const nav=()=>Object.entries(menu).map(([k,v])=>'<a class="'+(page===k?'selected':'')+'" href="#'+k+'">'+I(k)+v+'</a>').join('')
 const avatar=m=>'<i class="av c'+(m.name.charCodeAt(0)%5)+'">'+esc(m.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())+'</i>'
-const seed=()=>{
- const team=[['Dina Putri','Product Manager','riset koordinasi konten brief',24],['Raka Adi','UI Designer','desain wireframe prototipe visual logo UI',26],['Nadia Sari','Frontend Developer','frontend halaman implementasi website',30],['Bima R.','Backend Developer','API integrasi database backend',28]].map(([name,role,skills,capacity],i)=>({id:'m'+i,name,role,skills,capacity}))
- const tasks=[
- ['Riset kebutuhan pengguna',0,6,'done',[],0],['Susun brief produk',0,4,'done',['t0'],1],['Desain halaman utama',1,12,'doing',['t1'],2],['Siapkan API produk',3,16,'doing',[],3],['Implementasi halaman utama',2,18,'todo',['t2'],4],['Integrasi katalog produk',2,12,'todo',['t3','t4'],6],['Siapkan konten peluncuran',0,8,'todo',[],5],['Uji prototipe',1,6,'todo',[],4]
- ].map(([title,n,hours,status,deps,d],i)=>({id:'t'+i,title,desc:'',owner:'m'+n,hours,status,deps,due:day(d),priority:i%2?2:3,closed:status==='done'?iso():''}))
- return {id:uid(),name:'Peluncuran Website',team,tasks,notes:[],demo:true}
-}
-let projects=JSON.parse(localStorage.getItem(key)||'null')||[seed()]
+let projects=JSON.parse(localStorage.getItem(key)||'null')||[empty()]
 let p=projects.find(x=>x.id===localStorage.getItem('tp'))||projects[0],page,scenario,drafts,mode,search='',filter='',noticeTimer,meeting='',provider='',busy=false
 function save(){
  try{localStorage.setItem(key,JSON.stringify(projects));localStorage.setItem('tp',p.id)}
@@ -39,9 +35,9 @@ function overview(){
  return '<div class="numbers">'+stats.map(([i,t,v],k)=>'<a href="#tasks"><i class="c'+k+'">'+I(i)+'</i><span>'+t+'<strong>'+v+'</strong></span></a>').join('')+'</div><div class="split"><section class="box"><header><h3>Prioritas terdekat</h3><a href="#tasks">Semua tugas →</a></header>'+p.tasks.filter(t=>t.status!=='done').sort((a,b)=>a.due.localeCompare(b.due)||b.priority-a.priority).slice(0,5).map(t=>btn('edit','<i class="dot '+state(t,p.tasks)+'"></i><span>'+esc(t.title)+'<small>'+labels[state(t,p.tasks)]+' · '+t.hours+' jam</small></span><time class="'+(t.due<iso()?'red':'')+'">'+fmt(t.due)+'</time>'+avatar(who(t.owner)),'taskrow',t.id)).join('')+(!n||n===finished?'<p>Tidak ada tugas terbuka.</p>':'')+'</section><section class="box"><header><h3>Beban tim</h3><a href="#team">Detail →</a></header>'+meters()+'</section></div><section class="box"><h3>Progres proyek · '+(n?Math.round(100*finished/n):0)+'%</h3><progress max="'+(n||1)+'" value="'+finished+'"></progress><p>'+r.late.length+' tugas berisiko terlambat · '+r.over.length+' anggota melebihi kapasitas mingguan.</p><a href="#sim">Uji perubahan jadwal →</a></section>'
 }
 function home(){
- const old=p;p=seed()
- const preview='<div class="preview"><aside>'+brand+'<small>RUANG KERJA</small>'+nav()+'</aside><div><div class="between"><div><small>Proyek / Ringkasan</small><h3>Peluncuran Website</h3></div><span class="primary">'+I('plus')+' Tambah tugas</span></div>'+overview()+'</div></div>';p=old
- return '<div class="home"><header class="top frame">'+brand+'<nav><a href="#features">Fitur</a><a href="#how">Cara kerja</a><a href="#faq">FAQ</a></nav><a href="#overview" class="primary">Buka dasbor '+I('arrow')+'</a></header><main><section class="hero frame">'+art+'<span class="eyebrow">'+I('spark')+' Asisten proyek berbasis AI</span><h1>Dari rapat ke<br><em>rencana kerja.</em></h1><p>Ubah catatan rapat jadi tugas, bagi kerja sesuai kapasitas tim, dan lihat hambatan sebelum proyek berjalan.</p><div class="actions">'+btn('start','Mulai proyek '+I('arrow'),'primary')+'<a class="secondary" href="#overview">'+I('board')+' Lihat dasbor</a></div></section><div class="showcase frame"><div inert>'+preview+'</div><a class="cover" aria-label="Buka dasbor interaktif" href="#overview"></a></div><section id="features" class="frame section"><small>FITUR TASKLY</small><h2>Semua tahu langkah berikutnya.</h2><div class="features">'+[['note','Notulen jadi tugas','Tinjau tugas, durasi, prioritas, dan tenggat hasil analisis rapat.'],['team','Pembagian kerja','Bandingkan kecocokan peran, kapasitas, dan ketepatan waktu.'],['graph','Peta dependensi','Lihat pekerjaan yang tertahan dan tugas mana yang perlu selesai dulu.'],['sim','Simulasi tim','Uji jadwal alternatif tanpa mengubah proyek asli.']].map(([k,t,v],i)=>'<a href="#'+k+'"><i class="c'+i+'">'+I(k)+'</i><h3>'+t+'</h3><p>'+v+'</p>'+I('arrow')+'</a>').join('')+'</div></section><section class="frame section steps" id="how"><div><small>CARA KERJA</small><h2>Tiga langkah<br>setelah rapat.</h2>'+btn('start','Buat proyek '+I('arrow'),'primary')+'</div><div>'+['Tambahkan anggota dan kapasitas tim.','Tempel notulen, lalu tinjau saran Taskly.','Setujui tugas dan uji jadwal di Simulasi.'].map((s,i)=>'<p><b>0'+(i+1)+'</b>'+s+'</p>').join('')+'</div></section><section class="frame section" id="faq"><h2>Pertanyaan umum</h2>'+[['Siapa yang menentukan pembagian tugas?','PM dan tim. Taskly memberikan saran yang bisa diubah sebelum disetujui.'],['Di mana catatan saya tersimpan?','Proyek tersimpan di browser perangkat ini. Ekspor JSON untuk memindahkannya. Mode lokal tidak mengirim catatan. Mode Gemini mengirim teks rapat untuk dianalisis.'],['Bagaimana jadwal dihitung?','Taskly memakai lima hari kerja per minggu dengan kapasitas tiap anggota dibagi rata per hari. Hari libur khusus belum dihitung.']].map(([s,v])=>'<details><summary>'+s+'</summary><p>'+v+'</p></details>').join('')+'</section></main><footer class="frame">'+brand+'<span>The Solutionists · IFEST 2026</span></footer></div>'
+
+ const preview='<div class="preview"><aside>'+brand+'<small>RUANG KERJA</small>'+nav()+'</aside><div><div class="between"><div><small>Pratinjau dasbor</small><h3>'+esc(p.name)+'</h3></div><span class="primary">'+I('plus')+' Tambah tugas</span></div>'+overview()+'</div></div>'
+ return '<div class="home"><header class="top frame">'+brand+'<nav><a href="#meet">Ruang rapat</a><a href="#features">Fitur</a><a href="#how">Cara kerja</a><a href="#faq">FAQ</a></nav><a href="#overview" class="primary">Buka dasbor '+I('arrow')+'</a></header><main><section class="hero frame">'+art+'<span class="eyebrow">'+I('spark')+' Asisten proyek berbasis AI</span><h1>Dari rapat ke<br><em>rencana kerja.</em></h1><p>Undang tim lewat tautan, rangkum diskusi dengan Gemini, lalu bagi tugas sesuai kapasitas setiap anggota.</p><div class="actions"><a class="primary" href="#meet">Mulai rapat '+I('arrow')+'</a><a class="secondary" href="#overview">'+I('board')+' Buka dasbor</a></div></section><div class="showcase frame"><div inert>'+preview+'</div><a class="cover" aria-label="Buka dasbor interaktif" href="#overview"></a></div><section id="features" class="frame section"><small>FITUR TASKLY</small><h2>Semua tahu langkah berikutnya.</h2><div class="features">'+[['note','Notulen jadi tugas','Tinjau tugas, durasi, prioritas, dan tenggat hasil analisis rapat.'],['team','Pembagian kerja','Bandingkan kecocokan peran, kapasitas, dan ketepatan waktu.'],['graph','Peta dependensi','Lihat pekerjaan yang tertahan dan tugas mana yang perlu selesai dulu.'],['sim','Simulasi tim','Uji jadwal alternatif tanpa mengubah proyek asli.']].map(([k,t,v],i)=>'<a href="#'+k+'"><i class="c'+i+'">'+I(k)+'</i><h3>'+t+'</h3><p>'+v+'</p>'+I('arrow')+'</a>').join('')+'</div></section><section class="frame section steps" id="how"><div><small>CARA KERJA</small><h2>Dari obrolan<br>ke tindakan.</h2>'+btn('start','Buat proyek '+I('arrow'),'primary')+'</div><div>'+['Tambahkan anggota dan kapasitas tim.','Mulai rapat dan aktifkan transkrip tiap peserta.','Setujui tugas dan uji jadwal di Simulasi.'].map((s,i)=>'<p><b>0'+(i+1)+'</b>'+s+'</p>').join('')+'</div></section><section class="frame section" id="faq"><h2>Pertanyaan umum</h2>'+[['Siapa yang menentukan pembagian tugas?','PM dan tim. Taskly memberikan saran yang bisa diubah sebelum disetujui.'],['Di mana catatan saya tersimpan?','Proyek tersimpan di browser perangkat ini. Ekspor JSON untuk memindahkannya. Analisis lokal berjalan di perangkat. Di ruang rapat, pesan dan transkrip dibagikan kepada peserta. Mode Gemini mengirim teks rapat untuk dianalisis.'],['Bagaimana jadwal dihitung?','Taskly memakai lima hari kerja per minggu dengan kapasitas tiap anggota dibagi rata per hari. Hari libur khusus belum dihitung.']].map(([s,v])=>'<details><summary>'+s+'</summary><p>'+v+'</p></details>').join('')+'</section></main><footer class="frame">'+brand+'<span>The Solutionists · IFEST 2026</span></footer></div>'
 }
 function board(){
  const list=p.tasks.filter(t=>(!filter||t.owner===filter)&&(t.title+' '+t.desc).toLowerCase().includes(search.toLowerCase()))
@@ -81,12 +77,24 @@ function compare(){
  const changed=JSON.stringify(scenario)!==JSON.stringify(p.tasks)
  return '<div class="box"><header><h3>Proyek asli → Skenario</h3>'+btn('reset','Atur ulang','bare')+'</header><p>Ubah satu atau beberapa tugas. Perubahan hanya disimpan ke proyek jika disetujui.</p><div class="comparisons">'+[['Estimasi selesai',a.days?fmt(finishDate(a.days)):'Selesai',b.days?fmt(finishDate(b.days)):'Selesai'],['Hari kerja',a.days,b.days],['Berisiko terlambat',a.late.length,b.late.length],['Tertahan',a.waiting.length,b.waiting.length],['Kelebihan beban',a.over.length,b.over.length]].map(([k,x,y])=>'<span>'+k+'<b>'+x+' → '+y+'</b></span>').join('')+'</div><p>'+p.team.map(m=>esc(m.name)+' '+a.load[m.id]+' → '+b.load[m.id]+' jam').join(' &nbsp; · &nbsp; ')+'</p><small>Estimasi memakai durasi penuh tugas terbuka. Prioritas antrean mengikuti status, waktu tersedia, tenggat, lalu prioritas. Kapasitas dibagi lima hari kerja.</small></div><section class="box"><header><h3>Ubah skenario</h3>'+(changed?btn('apply','Terapkan skenario','primary'):'')+'</header>'+scenario.map((t,i)=>btn('whatif',avatar(who(t.owner))+'<span>'+esc(t.title)+(JSON.stringify(t)!==JSON.stringify(p.tasks[i])?' •':'')+'<small>'+esc(who(t.owner).name)+' · '+t.hours+' jam · '+fmt(t.due)+' · '+labels[state(t,scenario)]+'</small></span>'+(b.late.includes(t)?'<small class="red">Risiko</small>':'')+I('edit'),'taskrow',t.id)).join('')+'</section>'
 }
-const sample='Susun brief produk, estimasi 3 jam, besok.\nDesain halaman katalog setelah brief selesai, 6 jam, prioritas tinggi.\nSiapkan API produk, 5 jam.\nImplementasi katalog setelah desain selesai, 8 jam.'
 function note(){
- if(drafts)return '<section class="box"><header><h3>Tinjau '+drafts.length+' usulan</h3><small>'+provider+'</small></header><p>Periksa estimasi dan prasyarat. Rekomendasi dapat diubah sebelum masuk ke papan.</p>'+drafts.map(t=>btn('draft',avatar(who(t.owner))+'<span>'+esc(t.title)+'<small>'+esc(who(t.owner).name)+' · '+fmt(t.due)+' · '+t.hours+' jam · '+priorities[t.priority]+' · '+t.deps.length+' prasyarat</small><small>'+explain(t,[...p.tasks,...drafts])+'</small></span>'+I('edit'),'taskrow',t.id)).join('')+'<div class="actions">'+btn('retry','Kembali ke catatan','secondary')+btn('approve','Setujui & simpan '+I('check'),'primary')+'</div></section>'
- return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3>'+btn('sample','Isi contoh','bare')+'</header><textarea id="meeting" maxlength="15000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="cloud"> Analisis dengan Gemini</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Susun tugas','primary')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
+ if(drafts)return '<section class="box"><header><h3>Tinjau '+drafts.length+' usulan</h3><small>'+provider+'</small></header><div class="recap"><h3>Rangkuman rapat</h3><p>'+esc(summary)+'</p></div><p>Periksa estimasi dan prasyarat. Rekomendasi dapat diubah sebelum masuk ke papan.</p>'+drafts.map(t=>btn('draft',avatar(who(t.owner))+'<span>'+esc(t.title)+'<small>'+esc(who(t.owner).name)+' · '+fmt(t.due)+' · '+t.hours+' jam · '+priorities[t.priority]+' · '+t.deps.length+' prasyarat</small><small>'+explain(t,[...p.tasks,...drafts])+'</small></span>'+I('edit'),'taskrow',t.id)).join('')+'<div class="actions">'+btn('retry','Kembali ke catatan','secondary')+btn('approve','Setujui & simpan '+I('check'),'primary')+'</div></section>'
+ return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3><a href="#meet" class="bare">Mulai rapat →</a></header><textarea id="meeting" maxlength="120000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="cloud"> Kirim transkrip ke Gemini untuk rangkuman & tugas</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Analisis rapat','primary')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="recap">'+esc(n.summary)+'</p><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
 }
 function render(){
+ cleanup?.();cleanup=null
+ if(/^#meet(?:\/[a-f0-9-]{36})?$/.test(location.hash)){
+  page='meet'
+  cleanup=room(root,brand,toast,(text,ai)=>{
+   auto=!!(text&&ai)
+   if(text){
+    if(p.demo){p=empty();projects.push(p);save()}
+    meeting=text;drafts=null;summary=''
+   }
+   location.hash='note'
+  })
+  return
+ }
  page=location.hash.slice(1)
  if(!Object.hasOwn(menu,page)){
   root.innerHTML=home()
@@ -94,7 +102,8 @@ function render(){
   return
  }
  const contents={overview,tasks:()=>'<div class="tools"><input placeholder="Cari tugas…" id="search" value="'+esc(search)+'"><select aria-label="Filter anggota" id="filter">'+options([['','Semua anggota'],...p.team.map(m=>[m.id,m.name])],filter)+'</select></div><div class="board">'+board()+'</div>',team:()=>'<section class="box"><header><h3>Kapasitas mingguan</h3>'+btn('member',I('plus')+' Anggota','secondary')+'</header>'+meters()+'<p>Total estimasi semua tugas terbuka dibandingkan kapasitas satu minggu.</p></section><div class="members">'+p.team.map(m=>btn('member',avatar(m)+'<b>'+esc(m.name)+'</b><span>'+esc(m.role)+'</span><small>'+esc(m.skills)+'</small>'+I('edit'),'box',m.id)).join('')+'</div>',graph,sim:compare,note}
- root.innerHTML='<div class="workspace"><aside id="side">'+brand+picker()+btn('create',I('plus')+' Proyek baru','bare')+'<small>RUANG KERJA</small>'+nav()+'<div class="bottom">'+btn('settings',I('folder')+' Kelola proyek','bare')+'<a href="#home">'+I('back')+' Beranda</a><small>Disimpan di browser ini</small></div></aside><main class="work"><header>'+btn('menu',I('menu'),'mobile')+'<div><small>'+esc(p.name)+(p.demo?' · Contoh':'')+'</small><h2>'+menu[page]+'</h2></div><div class="actions">'+(page==='overview'?'<a class="secondary" href="#note">'+I('spark')+' Dari rapat</a>':'')+(page!=='sim'&&page!=='note'?btn('add',I('plus')+' Tugas','primary'):'')+'</div></header>'+contents[page]()+'</main></div>'
+ root.innerHTML='<div class="workspace"><aside id="side">'+brand+picker()+'<a href="#meet">'+I('team')+' Ruang rapat</a>'+btn('create',I('plus')+' Proyek baru','bare')+'<small>RUANG KERJA</small>'+nav()+'<div class="bottom">'+btn('settings',I('folder')+' Kelola proyek','bare')+'<a href="#home">'+I('back')+' Beranda</a><small>Disimpan di browser ini</small></div></aside><main class="work"><header>'+btn('menu',I('menu'),'mobile')+'<div><small>'+esc(p.name)+(p.demo?' · Contoh':'')+'</small><h2>'+menu[page]+'</h2></div><div class="actions">'+(page==='overview'?'<a class="secondary" href="#note">'+I('spark')+' Dari rapat</a>':'')+(page!=='sim'&&page!=='note'?btn('add',I('plus')+' Tugas','primary'):'')+'</div></header>'+contents[page]()+'</main></div>'
+ if(page==='note'&&auto&&$('#cloud')){auto=false;$('#cloud').checked=true;analyze($('[data-do="extract"]'))}
  requestAnimationFrame(lines)
 }
 function field(name,label,value='',type='text',extra=''){
@@ -189,22 +198,32 @@ async function analyze(el){
  if(busy)return
  const project=p
  meeting=$('#meeting').value.trim()
+ if(meeting.length>120000)return toast('Bagi transkrip menjadi bagian maksimal 120.000 karakter.')
  if(!meeting)return toast('Tulis catatan rapat terlebih dahulu.')
  busy=true;el.disabled=true;el.textContent='Menyusun tugas…'
  const text=meeting
- let rows;provider='NLP lokal'
+ let rows,recap='';provider='NLP lokal'
  try{
   if($('#cloud').checked){
-   const r=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,date:iso()}),signal:AbortSignal.timeout(28000)})
+   const chunks=text.match(/[\s\S]{1,14500}(?:\n|$)|[\s\S]{1,14500}/g)
+   const merged=[],summaries=[]
+   for(const part of chunks){
+   if(!el.isConnected)return
+   const r=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part,date:iso()}),signal:AbortSignal.timeout(28000)})
    if(!r.ok)throw Error()
-   const data=await r.json();rows=data.items;provider=data.provider
-   if(provider!=='Gemini')toast('Gemini tidak tersedia. Menggunakan analisis lokal.')
+   const data=await r.json()
+   if(data.provider!=='Gemini'){toast(data.reason||'Gemini tidak tersedia.');break}
+   const offset=merged.length
+   merged.push(...data.items.map(x=>({...x,after:x.after.map(i=>i+offset)})))
+   summaries.push(data.summary)
+   }
+   if(summaries.length===chunks.length){rows=merged;recap=summaries.join('\n');provider='Gemini'}
   }
  }catch{toast('Gemini tidak tersedia. Menggunakan analisis lokal.')}
- finally{busy=false;el.disabled=false;el.innerHTML=I('spark')+' Susun tugas'}
+ finally{busy=false;el.disabled=false;el.innerHTML=I('spark')+' Analisis rapat'}
  if(project!==p||text!==meeting.trim()||page!=='note'||!el.isConnected)return
  rows??=extract(text)
- if(!rows.length)return toast('Belum ditemukan tindakan. Tambahkan tugas yang lebih spesifik.')
+ summary=recap||'Cuplikan transkrip · '+text.split(/\n|(?<=[.!?])\s+/).filter(Boolean).slice(0,3).join(' ').slice(0,600)
  drafts=[]
  for(const row of rows){
   const t={id:uid(),title:row.title.slice(0,140),desc:row.desc.slice(0,800),hours:Math.max(.5,Math.round(row.hours*2)/2),due:row.due,priority:row.priority,status:'todo',deps:row.after.map(i=>drafts[i].id)}
@@ -230,7 +249,7 @@ document.addEventListener('click',e=>{
  case 'menu':$('#side').classList.toggle('open');break
  case 'settings':dialog('Kelola proyek',field('name','Nama proyek',p.name,'text','maxlength="60"')+btn('export','Ekspor JSON','secondary')+btn('import','Impor JSON','bare')+'<small>Riwayat rapat ikut diekspor. Simpan file di tempat aman.</small>','Simpan',d=>p.name=d.name,()=>{
   if(!confirm('Hapus proyek beserta tugas dan catatannya?'))return false
-  projects=projects.filter(x=>x!==p);if(!projects.length)projects=[seed()]
+  projects=projects.filter(x=>x!==p);if(!projects.length)projects=[empty()]
   switchProject(projects[0]);return true
  });break
  case 'export':{
@@ -239,12 +258,11 @@ document.addEventListener('click',e=>{
  case 'member':member(id);break
  case 'add':case 'edit':case 'draft':case 'whatif':edit(id,act);break
  case 'close':pop.close();break
- case 'sample':meeting=$('#meeting').value=sample;break
  case 'extract':analyze(b);break
  case 'retry':drafts=null;render();break
  case 'approve':
   try{plan([...p.tasks,...drafts],p.team)}catch(err){return toast(err.message)}
-  p.notes.unshift({text:meeting,date:iso(),count:drafts.length});p.tasks.push(...drafts);drafts=scenario=null;meeting=search=filter='';save();location.hash='tasks';toast('Tugas tersimpan di papan.');break
+  p.notes.unshift({summary,text:meeting,date:iso(),count:drafts.length});p.tasks.push(...drafts);drafts=scenario=null;meeting=search=filter='';save();location.hash='tasks';toast('Catatan dan hasil tinjauan tersimpan.');break
  case 'reset':scenario=null;render();break
  case 'apply':if(confirm('Terapkan skenario ke proyek asli?')){p.tasks=scenario;scenario=null;save();render();toast('Skenario diterapkan.')}break
  }
