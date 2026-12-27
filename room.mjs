@@ -1,3 +1,6 @@
+import {listen} from './audio.mjs'
+import {backdrop} from './backdrop.mjs'
+import {identity} from './profile.mjs'
 import {collaboration} from './collab.mjs'
 const $=id=>document.getElementById(id)
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('')
@@ -12,22 +15,25 @@ function library(){
  })
 }
 export function room(root,brand,toast,project,save,finish){
- const code=location.hash.split('/')[1],host=!code,id=code||crypto.randomUUID()
- const link=location.origin+location.pathname+'#meet/'+id
+ let code=location.hash.split('/')[1],host=!code,id=code||Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('')
+ let link=location.origin+location.pathname+'#meet/'+id
+ let release,stopping=false
  let teamPanel,peer,stream,rec,timer,dead=false,active=false,typing=false,lines=[],people={},secret,me,server,attempt=0
  const guests=new Map(),calls=new Map(),videos=new Map()
- root.innerHTML='<div class="studio"><header class="frame top">'+brand+'<a class="secondary" href="#note">Catatan rapat</a></header><main class="frame"><form id="lobby" class="box"><small>TASKLY MEET</small><h2>'+(host?'Buat ruang rapat':'Gabung ke rapat')+'</h2><p>'+(host?'Bagikan tautan dan kata sandi secara terpisah setelah masuk. Tetap di ruangan selama rapat.':'Gunakan kata sandi dari penyelenggara.')+'</p><label>Nama Anda<input id="myname" required maxlength="45" autocomplete="name"></label><label>Kata sandi ruang<input type="password" id="pass" required minlength="8" maxlength="80" placeholder="Minimal 8 karakter" autocomplete="off"></label><label class="inline"><input type="checkbox" id="cam"> Aktifkan kamera</label><small>Mikrofon diperlukan dan awalnya dibisukan. Audio dan video terhubung langsung antarperangkat melalui WebRTC. PeerJS membantu koneksi. Maksimal 6 peserta. Transkrip dan pesan bisa disimpan peserta lain.</small><button class="primary" id="enter">'+(host?'Buka ruang':'Gabung')+' →</button><p id="warn" role="alert"></p></form><div id="live" hidden><header><h2>Ruang rapat</h2><b id="count"></b></header><div class="session"><section><div id="grid"></div><div class="actions controls"><button id="mic" class="primary">Nyalakan mikrofon</button><button id="camera" class="secondary">Matikan kamera</button><button id="copy" class="secondary">Salin tautan</button><button id="exit" class="bare">Keluar</button></div><p id="status" role="status"></p><input id="invite" aria-label="Tautan rapat" readonly hidden></section><section class="box transcript"><h3>Transkrip bersama</h3><small>Aktifkan di setiap perangkat dengan izin peserta. Pengenalan suara browser dapat memproses audio di server penyedia.</small><button class="bare" id="speech">Aktifkan transkrip saya</button><small id="hint"></small><div id="log" aria-live="polite"></div><form class="actions" id="chat"><input id="message" placeholder="Tulis catatan bersama…" maxlength="600" required><button class="primary">Kirim</button></form><button class="secondary" id="download">Unduh transkrip</button><label class="inline"><input id="ai" type="checkbox"> Kirim transkrip ke Gemini saat selesai untuk rangkuman dan usulan tugas</label><button class="primary" id="wrap">Selesai & tinjau catatan →</button></section></div></div></main></div>'
+ root.innerHTML='<div class="studio"><header class="frame top">'+brand+'<a class="secondary" href="#note">Catatan rapat</a></header><main class="frame"><div id="before"><div class="welcome"><span class="eyebrow">Taskly Meet</span><h1>Ruang untuk<br><em>ide besar.</em></h1><p>Suara, catatan, dan tugas tim dalam satu ruang.</p><div class="orb"><span>✦</span><b>◡</b><i>✧</i></div><a class="secondary" href="#external">Transkrip Meet, Zoom, atau Teams ↗</a></div><form id="lobby" class="box"><small>VIDEO CONFERENCE · 6 PESERTA</small><h2>'+(host?'Buat ruang rapat':'Gabung ke rapat')+'</h2><p>'+(host?'Bagikan tautan dan kata sandi secara terpisah setelah masuk. Tetap di ruangan selama rapat.':'Gunakan kata sandi dari penyelenggara.')+'</p>'+(host?'<label>Kode rapat · kosongkan untuk membuat ruang<input id="joinCode" placeholder="Contoh 89af-421e-f5d3" autocomplete="off"></label>':'')+'<label>Nama Anda<input id="myname" required maxlength="45" autocomplete="name"></label><label>Kata sandi ruang<input type="password" id="pass" required minlength="8" maxlength="80" placeholder="Minimal 8 karakter" autocomplete="off"></label><label class="inline"><input type="checkbox" id="cam"> Aktifkan kamera</label><label id="effectRow" hidden>Latar virtual<select id="effect"><option value="off">Tanpa efek</option><option value="blur">Buram</option><option value="sky">Langit pastel</option><option value="night">Studio malam</option></select></label><small>Mikrofon diperlukan dan awalnya dibisukan. Audio dan video terhubung langsung antarperangkat melalui WebRTC. PeerJS membantu koneksi. Maksimal 6 peserta. Transkrip dan pesan bisa disimpan peserta lain.</small><button class="primary" id="enter">'+(host?'Buka ruang':'Gabung')+' →</button><p id="warn" role="alert"></p></form></div><div id="live" hidden><header><div><small>KODE RAPAT</small><h2 id="roomcode"></h2></div><b id="count"></b></header><div class="session"><section><div id="grid"></div><div class="actions controls"><button id="mic" class="primary">Nyalakan mikrofon</button><button id="camera" class="secondary">Matikan kamera</button><button id="copy" class="secondary">Salin tautan</button><button id="react" class="secondary" aria-label="Kirim tepuk tangan">👏</button><button id="exit" class="bare">Keluar</button></div><p id="status" role="status"></p><input id="invite" aria-label="Tautan rapat" readonly hidden></section><section class="box transcript"><h3>Transkrip bersama</h3><small>Dengan persetujuan peserta, aktifkan di tiap perangkat. Audio mikrofon dikirim ke Gemini dan teks dibagikan ke ruang ini.</small><button class="bare" id="speech">Aktifkan transkrip saya</button><small id="hint"></small><div id="log" aria-live="polite"></div><form class="actions" id="chat"><input id="message" placeholder="Tulis catatan bersama…" maxlength="600" required><button class="primary">Kirim</button></form><button class="secondary" id="download">Unduh transkrip</button><label class="inline"><input id="ai" type="checkbox"> Kirim transkrip ke Gemini saat selesai untuk rangkuman dan usulan tugas</label><button class="primary" id="wrap">Selesai & tinjau catatan →</button></section></div></div></main></div>'
  function clean(){
-  teamPanel?.end();attempt++;clearTimeout(timer);typing=false;rec?.abort();rec=null
+  release?.();release=null;teamPanel?.end();attempt++;clearTimeout(timer);typing=false;rec?.abort();rec=null
   stream?.getTracks().forEach(t=>t.stop());peer?.destroy();active=false
   calls.clear();videos.clear();guests.clear()
  }
  function leave(){dead=true;clean()}
- function stop(event){
-  const text=lines.join('\n')
+ async function stop(event){
+  if(stopping)return
   if(host&&guests.size&&!confirm('Akhiri rapat untuk semua peserta?'))return
   const ai=event.currentTarget.id==='wrap'&&$('ai').checked
-  leave();finish(text,ai)
+  stopping=true
+  if(rec){$('hint').textContent='Menyelesaikan audio…';await rec.stop()}
+  if(!dead){leave();finish(lines.join('\n'),ai)}
  }
  function fail(msg){
   if(dead)return
@@ -73,13 +79,33 @@ export function room(root,brand,toast,project,save,finish){
   append(line);broadcast({line})
  }
  function send(s){if(host)record(peer.id,s);else if(server.open)server.send(s);else toast('Ruang telah ditutup.')}
+ function clap(){
+  const node=document.createElement('span');node.className='clap';node.textContent='👏'
+  node.style.left=(10+Math.random()*70)+'%';$('grid').append(node);setTimeout(()=>node.remove(),1900)
+ }
+ $('react').onclick=()=>{if(host){broadcast({clap:true});clap()}else send({clap:true})}
+ $('roomcode').textContent=id.length===12?id.match(/.{4}/g).join('-'):id
+ if(identity){$('myname').value=identity.name;$('myname').readOnly=true}
+ $('cam').onchange=()=>{$('effectRow').hidden=!$('cam').checked}
+ if(host)$('joinCode').oninput=()=>{
+  const joining=!!$('joinCode').value.trim()
+  $('enter').textContent=joining?'Gabung →':'Buka ruang →'
+  $('lobby').querySelector('h2').textContent=joining?'Gabung ke rapat':'Buat ruang rapat'
+ }
  function ready(){
-  teamPanel=collaboration({host,project,save,toast,broadcast,send,lines});clearTimeout(timer);active=true;$('lobby').hidden=true;$('live').hidden=false
+  teamPanel=collaboration({host,project,save,toast,broadcast,send,lines});clearTimeout(timer);active=true;$('before').hidden=true;$('live').hidden=false
   $('camera').hidden=!stream.getVideoTracks().length
   $('status').textContent=host?'Ruang aktif. Salin tautan dan berikan kata sandi kepada tim.':'Terhubung ke ruang rapat.'
  }
  $('lobby').onsubmit=async e=>{
   e.preventDefault()
+  if(host&&$('joinCode').value.trim()){
+   const roomCode=$('joinCode').value.toLowerCase().replace(/[-\s]/g,'')
+   if(!/^[a-f0-9]{12}$/.test(roomCode))return fail('Periksa 12 karakter kode rapat.')
+   history.replaceState(null,'','#meet/'+roomCode)
+   id=roomCode;host=false;link=location.origin+location.pathname+location.hash;$('invite').value=link
+   $('roomcode').textContent=id.match(/.{4}/g).join('-');$('joinCode').disabled=true
+  }
   const token=++attempt
   me=$('myname').value.trim()
   if(!me)return fail('Masukkan nama.')
@@ -94,6 +120,8 @@ export function room(root,brand,toast,project,save,finish){
    const input=await navigator.mediaDevices.getUserMedia({audio:true,video:$('cam').checked?{width:480,height:360}:false})
    if(dead){input.getTracks().forEach(t=>t.stop());return}
    stream=input;stream.getAudioTracks()[0].enabled=false
+   release=await backdrop(stream,$('effect').value)
+   if(dead){release();stream.getTracks().forEach(t=>t.stop());return}
    peer=new Peer(host?address:crypto.randomUUID())
    timer=setTimeout(()=>fail('Tidak terhubung. Periksa kata sandi, jaringan, dan status ruang.'),18000)
    peer.on('error',err=>{if(token===attempt)fail(err.type==='peer-unavailable'?'Ruang tidak aktif atau kata sandi salah.':'Koneksi gagal. Coba muat ulang atau ganti jaringan.')})
@@ -110,7 +138,8 @@ export function room(root,brand,toast,project,save,finish){
     })
     c.on('data',s=>{
      if(guests.get(c.peer)!==c)return
-     if(s?.move)teamPanel.accept(s.move,people[c.peer],c)
+     if(s?.clap){broadcast({clap:true});clap()}
+     else if(s?.move||s?.submission)teamPanel.accept(s.move||{...s.submission,kind:"submission"},people[c.peer],c)
      else record(c.peer,s)
     })
     c.on('close',()=>{if(!dead&&guests.get(c.peer)===c&&guests.delete(c.peer)){delete people[c.peer];roster()}})
@@ -121,6 +150,7 @@ export function room(root,brand,toast,project,save,finish){
     server.on('data',data=>{
      if(dead||token!==attempt)return
      if(data.members){if(!active)ready();list(data.members)}
+     if(data.clap)clap()
      teamPanel?.receive(data)
      if(data.history)data.history.forEach(append)
      if(data.line)append(data.line)
@@ -129,7 +159,7 @@ export function room(root,brand,toast,project,save,finish){
      if(dead||token!==attempt)return
      if(!active)return fail('Ruang penuh atau sudah ditutup.')
      clean();$('status').textContent='Rapat berakhir. Anda dapat mengunduh atau meninjau transkrip.'
-     for(const k of ['mic','camera','copy','speech','message'])$(k).disabled=true
+     for(const k of ['mic','camera','copy','speech','message','react'])$(k).disabled=true
      $('grid').replaceChildren();$('count').textContent='Selesai'
     })
    })
@@ -142,9 +172,13 @@ export function room(root,brand,toast,project,save,finish){
  $('download').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain'}));a.download='taskly-transkrip.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
- function speechOff(){typing=false;rec?.abort();$('speech').textContent='Aktifkan transkrip saya'}
- if(!Speech){$('speech').disabled=true;$('hint').textContent='Gunakan Chrome untuk dikte, atau ketik catatan.'}
+ async function speechOff(){
+  const b=$('speech')
+  if(!rec)return
+  b.disabled=true;typing=false
+  await rec.stop();rec=null
+  if(!dead&&active){b.disabled=false;b.textContent='Aktifkan transkrip saya';$('hint').textContent='Transkrip dijeda.'}
+ }
  $('mic').onclick=()=>{
   const t=stream.getAudioTracks()[0];t.enabled=!t.enabled
   $('mic').textContent=t.enabled?'Bisukan':'Nyalakan mikrofon'
@@ -154,15 +188,18 @@ export function room(root,brand,toast,project,save,finish){
   const t=stream.getVideoTracks()[0];t.enabled=!t.enabled
   $('camera').textContent=t.enabled?'Matikan kamera':'Nyalakan kamera'
  }
- $('speech').onclick=()=>{
+ $('speech').onclick=async()=>{
   if(typing)return speechOff()
-  if(!stream.getAudioTracks()[0].enabled)return toast('Nyalakan mikrofon terlebih dahulu.')
-  const r=rec=new Speech();r.lang='id-ID';r.continuous=true
-  r.onresult=e=>{if(typing&&r===rec)for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)send(e.results[i][0].transcript)}
-  r.onerror=e=>{if(!dead&&r===rec&&typing&&e.error!=='no-speech'){speechOff();$('hint').textContent='Dikte tidak tersedia. Ketik catatan bersama.'}}
-  r.onend=()=>{if(typing&&r===rec&&!dead)try{r.start()}catch{speechOff()}}
-  typing=true;$('hint').textContent='';$('speech').textContent='Hentikan transkrip saya'
-  try{r.start()}catch{speechOff();toast('Dikte tidak tersedia.')}
+  const mic=stream.getAudioTracks()[0]
+  if(!confirm('Mikrofon akan aktif untuk peserta rapat dan audio akan dikirim ke Gemini. Apakah semua peserta menyetujui?'))return
+  mic.enabled=true;$('mic').textContent='Bisukan'
+  const b=$('speech');b.disabled=true
+  try{
+   rec=await listen(stream,send,$('hint'))
+   if(dead||!active||!mic.enabled){rec.abort();return}
+   typing=true;b.textContent='Hentikan transkrip saya'
+  }catch(e){$('hint').textContent=e.message}
+  finally{b.disabled=false}
  }
  window.addEventListener('pagehide',leave,{once:true})
  return ()=>{window.removeEventListener('pagehide',leave);leave()}

@@ -20,3 +20,12 @@ Import the repository on Vercel as Other, no build step. Set GEMINI_API_KEY for 
 Pilih proyek, buka Ruang rapat, lalu bagikan tautan dan kata sandi secara terpisah. Host dapat memilih Bagikan papan. Peserta bisa mengubah status tugas selama berbagi aktif. Host memeriksa prasyarat dan menyimpan perubahan di browser. Hindari mengedit proyek dari tab lain selama rapat. Berhenti berbagi menghapus tampilan papan di sesi tamu, tetapi tidak dapat menarik salinan yang dibuat peserta.
 
 Rangkum sekarang mengirim teks yang terkumpul ke Gemini setelah konfirmasi dan membagikan hasil kepada peserta, termasuk yang bergabung kemudian. Draf notulen setelah rapat disimpan di sessionStorage tab hingga disetujui atau dihapus. Ekspor proyek untuk mencadangkan hasil. Tidak ada sinkronisasi cloud setelah host keluar.
+
+
+## Identitas, audio, dan bot
+
+Profil lokal hanya untuk browser dan domain yang sama. Email tidak diverifikasi. Profil tamu tetap tersedia. Penyimpanan proyek lokal tidak dienkripsi dan bukan kontrol akses perusahaan. Pindahkan proyek ke domain baru melalui ekspor dan impor JSON.
+
+Aktifkan transkripsi mikrofon dengan persetujuan peserta di setiap perangkat. Audio dikirim bertahap ke Gemini. Untuk Google Meet, Zoom atau Teams di desktop gunakan menu Rapat eksternal, buka tautan, lalu bagikan tab dengan audio. Latar virtual pada kamera memerlukan WebGL dan MediaPipe.
+
+Bot peserta opsional memerlukan RECALL_API_KEY, RECALL_REGION (default us-east-1) dan TASKLY_BOT_PIN acak minimal 12 karakter pada server. Gunakan kode operator hanya untuk admin. Deploy ulang setelah konfigurasi. Operator memasukkan tautan lengkap, menyetujui perekaman dan biaya penyedia, menyimpan ID bot, lalu mengambil transkrip setelah pemrosesan. Periksa kebijakan izin dan retensi di Recall.ai sebelum mengaktifkan bot. Jangan menyimpan rahasia di Git.

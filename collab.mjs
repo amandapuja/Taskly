@@ -3,7 +3,7 @@ import {iso,blocked,plan} from './engine.mjs'
 export function snapshot(project){
  const {name,tasks,team}=project
  return {name,tasks:tasks.map(t=>({
-  id:t.id,title:t.title,status:t.status,due:t.due,
+  submitted:!!t.submission,id:t.id,title:t.title,status:t.status,due:t.due,
   owner:team.find(m=>m.id===t.owner)?.name||'',
   waiting:blocked(t,tasks).map(id=>tasks.find(x=>x.id===id).title)
  }))}
@@ -60,6 +60,16 @@ export function collaboration({host,project,save,toast,broadcast,send,lines}){
      }
      card.append(input)
     }
+    const submit=element('button',task.submitted?'Hasil terkumpul ✓':'Kumpulkan tautan','bare')
+    submit.disabled=task.submitted
+    submit.onclick=()=>{
+     const url=prompt('Kirim tautan HTTPS hasil kerja kepada penyelenggara. Pastikan izin aksesnya sesuai.')
+     if(!url)return
+     const submission={id:task.id,url}
+     if(host)accept({...submission,kind:'submission'},'Penyelenggara')
+     else send({submission})
+    }
+    card.append(submit)
     lane.append(card)
    }
    area.append(lane)
@@ -69,10 +79,18 @@ export function collaboration({host,project,save,toast,broadcast,send,lines}){
   if(!shared||!host||ended)return
   const previous=project.tasks
   try{
-   change(project,move)
+   const submitting=move.kind==='submission'
+   if(submitting){
+    const task=project.tasks.find(t=>t.id===move.id)
+    if(!task||task.submission)throw Error('Tugas tidak tersedia atau sudah dikumpulkan.')
+    if(typeof move.url!=='string'||move.url.length>2048||!URL.canParse(move.url))throw Error('Tautan tidak valid.')
+    const url=new URL(move.url)
+    if(url.protocol!=='https:'||url.username||url.password)throw Error('Gunakan tautan HTTPS tanpa kredensial.')
+    project.tasks=project.tasks.map(t=>t===task?{...t,submission:url.href,submittedAt:iso(),submittedBy:name}:t)
+   }else change(project,move)
    if(!save())throw Error('Penyimpanan host penuh.')
    shared=snapshot(project)
-   const update=name+' mengubah status “'+shared.tasks.find(t=>t.id===move.id).title+'” menjadi '+labels[move.to]+'.'
+   const update=submitting?name+' mengumpulkan hasil kerja.':name+' mengubah status “'+shared.tasks.find(t=>t.id===move.id).title+'” menjadi '+labels[move.to]+'.'
    $('updates').textContent=update
    broadcast({shared,update})
    draw()

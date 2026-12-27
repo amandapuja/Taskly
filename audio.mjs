@@ -40,7 +40,7 @@ export async function listen(stream,output,status){
   await ctx.resume()
   await ctx.audioWorklet.addModule('/pcm.js')
   node=new AudioWorkletNode(ctx,'samples')
-  ctx.createMediaStreamSource(stream).connect(node);node.connect(ctx.destination)
+  for(const track of stream.getAudioTracks())ctx.createMediaStreamSource(new MediaStream([track])).connect(node);node.connect(ctx.destination)
   status.textContent='Mendengarkan · ucapkan beberapa kata'
   node.port.onmessage=({data})=>{
    if(closed)return
