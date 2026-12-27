@@ -1,4 +1,3 @@
-import {local as laptop} from './local.mjs'
 import {supabase,connect,schedule,sync,syncLabel,disconnect} from './cloud.mjs'
 import {outside} from './outside.mjs'
 import {identity,login,theme} from './profile.mjs'
@@ -87,7 +86,7 @@ function compare(){
 function note(){
  if(!meeting)meeting=sessionStorage.getItem('notes-'+p.id)||''
  if(drafts)return '<section class="box"><header><h3>Tinjau '+drafts.length+' usulan</h3><small>'+provider+'</small></header><div class="recap"><h3>Rangkuman rapat</h3><p>'+esc(summary)+'</p></div><p>Periksa estimasi dan prasyarat. Rekomendasi dapat diubah sebelum masuk ke papan.</p>'+drafts.map(t=>btn('draft',avatar(who(t.owner))+'<span>'+esc(t.title)+'<small>'+esc(who(t.owner).name)+' · '+fmt(t.due)+' · '+t.hours+' jam · '+priorities[t.priority]+' · '+t.deps.length+' prasyarat</small><small>'+explain(t,[...p.tasks,...drafts])+'</small></span>'+I('edit'),'taskrow',t.id)).join('')+'<div class="actions">'+btn('retry','Kembali ke catatan','secondary')+btn('approve','Setujui & simpan '+I('check'),'primary')+'</div></section>'
- return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3><a href="#meet" class="bare">Mulai rapat →</a></header><textarea id="meeting" maxlength="120000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="ollama"> Ringkas dengan Ollama di laptop · tugas dianalisis lokal</label><small>Hubungkan laptop di <a href="#external">Rapat eksternal</a> dahulu.</small><label class="inline"><input type="checkbox" id="cloud"> Kirim transkrip ke Gemini untuk rangkuman & tugas</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Analisis rapat','primary')+btn('discard','Hapus draf','bare')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="recap">'+esc(n.summary)+'</p><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
+ return '<section class="box"><header><h3>Notulen untuk '+esc(p.name)+'</h3><a href="#meet" class="bare">Mulai rapat →</a></header><textarea id="meeting" maxlength="120000" placeholder="Tulis atau tempel catatan. Pisahkan setiap tindakan dengan baris baru.">'+esc(meeting)+'</textarea><label class="inline"><input type="checkbox" id="cloud"> Kirim transkrip ke Gemini untuk rangkuman & tugas</label><small>Jika dicentang, teks rapat dikirim ke Gemini. Hindari data sensitif. Jika layanan tidak tersedia, analisis lokal digunakan.</small><div class="actions">'+btn('extract',I('spark')+' Analisis rapat','primary')+btn('discard','Hapus draf','bare')+'</div></section><section class="box"><h3>Riwayat rapat</h3>'+ (p.notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.count)+' tugas</summary><p class="recap">'+esc(n.summary)+'</p><p class="wrap">'+esc(n.text)+'</p></details>').join('')||'<p>Catatan muncul setelah usulan disetujui.</p>')+'</section>'
 }
 function render(){
  cleanup?.();cleanup=null
@@ -120,10 +119,6 @@ function render(){
  }
  const contents={overview,tasks:()=>'<div class="tools"><input placeholder="Cari tugas…" id="search" value="'+esc(search)+'"><select aria-label="Filter anggota" id="filter">'+options([['','Semua anggota'],...p.team.map(m=>[m.id,m.name])],filter)+'</select></div><div class="board">'+board()+'</div>',team:()=>'<section class="box"><header><h3>Kapasitas mingguan</h3>'+btn('member',I('plus')+' Anggota','secondary')+'</header>'+meters()+'<p>Total estimasi semua tugas terbuka dibandingkan kapasitas satu minggu.</p></section><div class="members">'+p.team.map(m=>btn('member',avatar(m)+'<b>'+esc(m.name)+'</b><span>'+esc(m.role)+'</span><small>'+esc(m.skills)+'</small>'+I('edit'),'box',m.id)).join('')+'</div>',graph,sim:compare,note}
  root.innerHTML='<div class="workspace"><aside id="side">'+brand+picker()+'<a href="#meet">'+I('team')+' Ruang rapat</a><a href="#external">'+I('note')+' Rapat eksternal</a>'+btn('create',I('plus')+' Proyek baru','bare')+'<small>RUANG KERJA</small>'+nav()+'<div class="bottom">'+(identity?btn('logout',esc(identity.name)+' · Keluar','bare'):'<a href="#login">Masuk / Daftar</a>')+btn('settings',I('folder')+' Kelola proyek','bare')+'<a href="#home">'+I('back')+' Beranda</a>'+(identity?.cloud?'<button type="button" class="bare" id="sync" data-do="sync">'+esc(syncLabel())+'</button>':'<a class="cloudLink" href="#connect">☁ Sinkronkan perangkat</a><small>Disimpan di browser ini</small>')+'</div></aside><main class="work"><header>'+btn('menu',I('menu'),'mobile')+'<div><small>'+esc(p.name)+(p.demo?' · Contoh':'')+'</small><h2>'+menu[page]+'</h2></div><div class="actions">'+(page==='overview'?'<a class="secondary" href="#note">'+I('spark')+' Dari rapat</a>':'')+(page!=='sim'&&page!=='note'?btn('add',I('plus')+' Tugas','primary'):'')+'</div></header>'+(page==='overview'?'<div class="dashIntro"><div><small>TASKLY MEET</small><h2>Halo, '+esc(identity?.name||p.team[0].name)+'.</h2><p>Mulai rapat, masukkan kode tim, atau catat diskusi dari tab lain.</p><div class="actions"><a href="#meet" class="primary">Buka ruang rapat</a><a href="#external" class="secondary">Transkrip dari tab</a></div></div><div class="stackArt" aria-hidden="true"><b>✓</b><i>✦</i></div></div>':'')+contents[page]()+'</main></div>'
- if($('#ollama')){
-  $('#ollama').onchange=()=>{$('#cloud').checked=false}
-  $('#cloud').onchange=()=>{$('#ollama').checked=false}
- }
  if(page==='note'&&auto&&$('#cloud')){auto=false;$('#cloud').checked=true;analyze($('[data-do="extract"]'))}
  requestAnimationFrame(lines)
 }
@@ -236,14 +231,7 @@ async function analyze(el){
  const text=meeting
  let rows,recap='';provider='NLP lokal'
  try{
-  if($('#ollama').checked){
-   const parts=[]
-   for(const part of text.match(/[\s\S]{1,5500}(?:\n|$)|[\s\S]{1,5500}/g)){
-    if(!el.isConnected)return
-    parts.push((await laptop('plan',{text:part})).summary)
-   }
-   recap=parts.join('\n');provider='Ollama + NLP lokal'
-  }else if($('#cloud').checked){
+  if($('#cloud').checked){
    const chunks=text.match(/[\s\S]{1,14500}(?:\n|$)|[\s\S]{1,14500}/g)
    const merged=[],summaries=[]
    for(const part of chunks){

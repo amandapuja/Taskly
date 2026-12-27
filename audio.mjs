@@ -13,91 +13,64 @@ function wave(parts){
  for(let i=0;i<arr.length;i+=8192)data+=String.fromCharCode(...arr.subarray(i,i+8192))
  return btoa(data)
 }
-export const engines='<label>Mesin transkripsi<select id="engine"><option value="gemini">Gemini · online</option><option value="id">Whisper lokal · Indonesia</option><option value="en">Whisper lokal · Inggris</option></select></label><small id="engineInfo"></small>'
-export function setupEngine(){
- const select=document.getElementById('engine')
- select.value=localStorage.getItem('speech.engine')||'id'
- select.onchange=()=>{
-  localStorage.setItem('speech.engine',select.value)
-  document.getElementById('engineInfo').textContent=select.value==='gemini'?'Audio dikirim ke Gemini. Kuota API berlaku.':'Tanpa API key. Model dan pustaka diunduh saat pertama dipakai (±105 MB). Audio diproses di perangkat. Gunakan komputer untuk hasil terbaik.'
- }
- select.onchange()
- return select
-}
-export async function listen(stream,output,status,language='gemini'){
- const local=language!=='gemini'
- let worker,finishWorker
- function infer(samples){
-  return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>reject(Error('Whisper terlalu lama merespons.')),120000)
-   finishWorker=()=>{clearTimeout(timer);resolve({})}
-   worker.onmessage=({data})=>{clearTimeout(timer);if(data.error)reject(Error(data.error));else resolve(data)}
-   worker.onerror=()=>{clearTimeout(timer);reject(Error('Whisper gagal dimuat.'))}
-   worker.postMessage({samples,language})
-  })
- }
+export const engines='<small>Gemini · Audio dikirim untuk transkripsi setelah diaktifkan. Kuota API berlaku.</small>'
+export async function listen(stream,output,status){
  const ctx=new AudioContext({sampleRate:16000})
- let node,parts=[],quiet=0,voice=0,queue=Promise.resolve(),closed=false,waiting=0,finish
- const ctrl=new AbortController()
+ const sources=new Map(),ctrl=new AbortController()
+ let node,parts=[],quiet=0,voice=0,queue=Promise.resolve(),closed=false,waiting=0,finish,stopping,lastError=''
+ function attach(track){
+  if(closed||stopping||sources.has(track))return
+  const source=ctx.createMediaStreamSource(new MediaStream([track]))
+  source.connect(node)
+  sources.set(track,source)
+  track.addEventListener('ended',()=>detach(track),{once:true})
+ }
+ function detach(track){sources.get(track)?.disconnect();sources.delete(track)}
  function flush(){
   const clip=parts,valid=voice>=2
   parts=[];voice=quiet=0
   if(!valid||closed)return
-  if(waiting>=12){status.textContent='Antrean penuh. Segmen ini dilewati. Hentikan dan periksa koneksi atau kinerja perangkat.';return}
+  if(waiting>=12){status.textContent=lastError='Antrean penuh. Sebagian audio dilewati.';return}
   waiting++
-  status.textContent=local?'Whisper sedang menulis…':'Gemini sedang menulis…'
+  status.textContent='Gemini sedang menulis…'
   queue=queue.then(async()=>{
    if(closed)return
    try{
-    if(local){
-     await initialized
-     if(closed)return
-     const samples=new Float32Array(clip.reduce((n,b)=>n+b.length,0))
-     let pos=0
-     for(const block of clip){samples.set(block,pos);pos+=block.length}
-     const {text}=await infer(samples)
-     if(!closed&&text)output(text)
-     if(!closed)status.textContent=text?'Teks ditambahkan · mendengarkan':'Ucapan belum jelas.'
-     return
-    }
-    const r=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:wave(clip)}),signal:ctrl.signal})
+    const r=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:wave(clip)}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(29000)])})
     const data=await r.json()
     if(closed)return
     if(!r.ok)throw Error(data.error)
     if(data.text)output(data.text)
     status.textContent=data.text?'Teks ditambahkan · mendengarkan':'Ucapan belum jelas. Coba lebih dekat ke mikrofon.'
-   }catch(e){if(!closed)status.textContent='Bagian audio gagal · '+e.message}
+   }catch(e){if(!closed)status.textContent=lastError='Sebagian audio gagal · '+e.message}
    finally{waiting--}
   })
  }
- let initialized
  try{
+  status.textContent='Menyiapkan mikrofon…'
   await ctx.resume()
-  if(local){
-   worker=new Worker('/whisper.mjs',{type:'module'})
-   initialized=infer()
-   initialized.catch(e=>{if(!closed)status.textContent=e.message})
-  }
-  await ctx.audioWorklet.addModule('/pcm.js')
+  const url=URL.createObjectURL(new Blob(["class Samples extends AudioWorkletProcessor{\n constructor(){super();this.buf=new Float32Array(1600);this.n=0;this.port.onmessage=()=>{this.port.postMessage(this.buf.slice(0,this.n));this.n=0;this.port.postMessage(null)}}\n process(inputs){\n  const samples=inputs[0]?.[0]\n  if(samples)for(const v of samples){\n   this.buf[this.n++]=v\n   if(this.n===this.buf.length){this.port.postMessage(this.buf);this.n=0}\n  }\n  return true\n }\n}\nregisterProcessor('samples',Samples)"],{type:'text/javascript'}))
+  try{await ctx.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
   node=new AudioWorkletNode(ctx,'samples')
-  for(const track of stream.getAudioTracks())ctx.createMediaStreamSource(new MediaStream([track])).connect(node);node.connect(ctx.destination)
-  status.textContent=local?'Menyiapkan Whisper · mendengarkan…':'Mendengarkan · ucapkan beberapa kata'
+  stream.getAudioTracks().forEach(attach)
+  node.connect(ctx.destination)
+  status.textContent='Mendengarkan · teks muncul setelah jeda atau tiap 10 detik'
   node.port.onmessage=({data})=>{
    if(closed)return
    if(data===null){flush();finish?.();return}
    if(!data.length)return
    const rms=Math.sqrt(data.reduce((s,v)=>s+v*v,0)/data.length)
    parts.push(data)
-   if(rms>.006){quiet=0;voice++;if(!waiting)status.textContent='Suara terdeteksi · '+(parts.length/10).toFixed(1)+' dtk'}
+   if(rms>.003){quiet=0;voice++;if(!waiting)status.textContent='Suara terdeteksi · '+(parts.length/10).toFixed(1)+' dtk'}
    else quiet++
-   if(parts.length>=110||(parts.length>=35&&quiet>=7))flush()
+   if(parts.length>=100||(parts.length>=35&&quiet>=7))flush()
   }
- }catch{worker?.terminate();ctx.close();throw Error('Audio tidak tersedia. Gunakan Chrome atau Edge lewat HTTPS.')}
- let stopping
- function abort(){closed=true;finishWorker?.();worker?.terminate();ctrl.abort();node.disconnect();if(ctx.state!=='closed')ctx.close()}
- return {abort,stop(){return stopping??=(async()=>{
+ }catch{ctx.close();throw Error('Audio tidak tersedia. Gunakan Chrome atau Edge lewat HTTPS.')}
+ function abort(){closed=true;ctrl.abort();node.disconnect();if(ctx.state!=='closed')ctx.close()}
+ return {abort,attach,detach,stop(){return stopping??=(async()=>{
   await new Promise(resolve=>{finish=resolve;node.port.postMessage('flush');setTimeout(resolve,350)})
   flush();node.disconnect();if(ctx.state!=='closed')await ctx.close()
-  await queue;closed=true;worker?.terminate()
+  await queue;closed=true
+  return lastError
  })()}}
 }
