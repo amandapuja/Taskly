@@ -1,6 +1,6 @@
 # Taskly
 
-A meeting-to-delivery workspace for The Solutionists, IFEST 2026.
+[Panduan mode lokal, Vexa, Ollama dan Supabase](local/README.md)
 
 ## Run
 
