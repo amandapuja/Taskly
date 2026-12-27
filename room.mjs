@@ -1,4 +1,4 @@
-import {listen} from './audio.mjs'
+import {listen,engines,setupEngine} from './audio.mjs'
 import {backdrop} from './backdrop.mjs'
 import {identity} from './profile.mjs'
 import {collaboration} from './collab.mjs'
@@ -20,7 +20,8 @@ export function room(root,brand,toast,project,save,finish){
  let release,stopping=false
  let teamPanel,peer,stream,rec,timer,dead=false,active=false,typing=false,lines=[],people={},secret,me,server,attempt=0
  const guests=new Map(),calls=new Map(),videos=new Map()
- root.innerHTML='<div class="studio"><header class="frame top">'+brand+'<a class="secondary" href="#note">Catatan rapat</a></header><main class="frame"><div id="before"><div class="welcome"><span class="eyebrow">Taskly Meet</span><h1>Ruang untuk<br><em>ide besar.</em></h1><p>Suara, catatan, dan tugas tim dalam satu ruang.</p><div class="orb"><span>✦</span><b>◡</b><i>✧</i></div><a class="secondary" href="#external">Transkrip Meet, Zoom, atau Teams ↗</a></div><form id="lobby" class="box"><small>VIDEO CONFERENCE · 6 PESERTA</small><h2>'+(host?'Buat ruang rapat':'Gabung ke rapat')+'</h2><p>'+(host?'Bagikan tautan dan kata sandi secara terpisah setelah masuk. Tetap di ruangan selama rapat.':'Gunakan kata sandi dari penyelenggara.')+'</p>'+(host?'<label>Kode rapat · kosongkan untuk membuat ruang<input id="joinCode" placeholder="Contoh 89af-421e-f5d3" autocomplete="off"></label>':'')+'<label>Nama Anda<input id="myname" required maxlength="45" autocomplete="name"></label><label>Kata sandi ruang<input type="password" id="pass" required minlength="8" maxlength="80" placeholder="Minimal 8 karakter" autocomplete="off"></label><label class="inline"><input type="checkbox" id="cam"> Aktifkan kamera</label><label id="effectRow" hidden>Latar virtual<select id="effect"><option value="off">Tanpa efek</option><option value="blur">Buram</option><option value="sky">Langit pastel</option><option value="night">Studio malam</option></select></label><small>Mikrofon diperlukan dan awalnya dibisukan. Audio dan video terhubung langsung antarperangkat melalui WebRTC. PeerJS membantu koneksi. Maksimal 6 peserta. Transkrip dan pesan bisa disimpan peserta lain.</small><button class="primary" id="enter">'+(host?'Buka ruang':'Gabung')+' →</button><p id="warn" role="alert"></p></form></div><div id="live" hidden><header><div><small>KODE RAPAT</small><h2 id="roomcode"></h2></div><b id="count"></b></header><div class="session"><section><div id="grid"></div><div class="actions controls"><button id="mic" class="primary">Nyalakan mikrofon</button><button id="camera" class="secondary">Matikan kamera</button><button id="copy" class="secondary">Salin tautan</button><button id="react" class="secondary" aria-label="Kirim tepuk tangan">👏</button><button id="exit" class="bare">Keluar</button></div><p id="status" role="status"></p><input id="invite" aria-label="Tautan rapat" readonly hidden></section><section class="box transcript"><h3>Transkrip bersama</h3><small>Dengan persetujuan peserta, aktifkan di tiap perangkat. Audio mikrofon dikirim ke Gemini dan teks dibagikan ke ruang ini.</small><button class="bare" id="speech">Aktifkan transkrip saya</button><small id="hint"></small><div id="log" aria-live="polite"></div><form class="actions" id="chat"><input id="message" placeholder="Tulis catatan bersama…" maxlength="600" required><button class="primary">Kirim</button></form><button class="secondary" id="download">Unduh transkrip</button><label class="inline"><input id="ai" type="checkbox"> Kirim transkrip ke Gemini saat selesai untuk rangkuman dan usulan tugas</label><button class="primary" id="wrap">Selesai & tinjau catatan →</button></section></div></div></main></div>'
+ root.innerHTML='<div class="studio"><header class="frame top">'+brand+'<a class="secondary" href="#note">Catatan rapat</a></header><main class="frame"><div id="before"><div class="welcome"><span class="eyebrow">Taskly Meet</span><h1>Ruang untuk<br><em>ide besar.</em></h1><p>Suara, catatan, dan tugas tim dalam satu ruang.</p><div class="orb"><span>✦</span><b>◡</b><i>✧</i></div><a class="secondary" href="#external">Transkrip Meet, Zoom, atau Teams ↗</a></div><form id="lobby" class="box"><small>VIDEO CONFERENCE · 6 PESERTA</small><h2>'+(host?'Buat ruang rapat':'Gabung ke rapat')+'</h2><p>'+(host?'Bagikan tautan dan kata sandi secara terpisah setelah masuk. Tetap di ruangan selama rapat.':'Gunakan kata sandi dari penyelenggara.')+'</p>'+(host?'<label>Kode rapat · kosongkan untuk membuat ruang<input id="joinCode" placeholder="Contoh 89af-421e-f5d3" autocomplete="off"></label>':'')+'<label>Nama Anda<input id="myname" required maxlength="45" autocomplete="name"></label><label>Kata sandi ruang<input type="password" id="pass" required minlength="8" maxlength="80" placeholder="Minimal 8 karakter" autocomplete="off"></label><label class="inline"><input type="checkbox" id="cam"> Aktifkan kamera</label><label id="effectRow" hidden>Latar virtual<select id="effect"><option value="off">Tanpa efek</option><option value="blur">Buram</option><option value="sky">Langit pastel</option><option value="night">Studio malam</option></select></label><small>Mikrofon diperlukan dan awalnya dibisukan. Audio dan video terhubung langsung antarperangkat melalui WebRTC. PeerJS membantu koneksi. Maksimal 6 peserta. Transkrip dan pesan bisa disimpan peserta lain.</small><button class="primary" id="enter">'+(host?'Buka ruang':'Gabung')+' →</button><p id="warn" role="alert"></p></form></div><div id="live" hidden><header><div><small>KODE RAPAT</small><h2 id="roomcode"></h2></div><b id="count"></b></header><div class="session"><section><div id="grid"></div><div class="actions controls"><button id="mic" class="primary">Nyalakan mikrofon</button><button id="camera" class="secondary">Matikan kamera</button><button id="copy" class="secondary">Salin tautan</button><button id="react" class="secondary" aria-label="Kirim tepuk tangan">👏</button><button id="exit" class="bare">Keluar</button></div><p id="status" role="status"></p><input id="invite" aria-label="Tautan rapat" readonly hidden></section><section class="box transcript"><h3>Transkrip bersama</h3><small>Dengan persetujuan peserta, aktifkan di tiap perangkat. Teks dibagikan ke ruang ini.</small>'+engines+'<button class="bare" id="speech">Aktifkan transkrip saya</button><small id="hint"></small><div id="log" aria-live="polite"></div><form class="actions" id="chat"><input id="message" placeholder="Tulis catatan bersama…" maxlength="600" required><button class="primary">Kirim</button></form><button class="secondary" id="download">Unduh transkrip</button><label class="inline"><input id="ai" type="checkbox"> Kirim transkrip ke Gemini saat selesai untuk rangkuman dan usulan tugas</label><button class="primary" id="wrap">Selesai & tinjau catatan →</button></section></div></div></main></div>'
+ const engine=setupEngine()
  function clean(){
   release?.();release=null;teamPanel?.end();attempt++;clearTimeout(timer);typing=false;rec?.abort();rec=null
   stream?.getTracks().forEach(t=>t.stop());peer?.destroy();active=false
@@ -176,7 +177,7 @@ export function room(root,brand,toast,project,save,finish){
   const b=$('speech')
   if(!rec)return
   b.disabled=true;typing=false
-  await rec.stop();rec=null
+  await rec.stop();rec=null;engine.disabled=false
   if(!dead&&active){b.disabled=false;b.textContent='Aktifkan transkrip saya';$('hint').textContent='Transkrip dijeda.'}
  }
  $('mic').onclick=()=>{
@@ -191,15 +192,15 @@ export function room(root,brand,toast,project,save,finish){
  $('speech').onclick=async()=>{
   if(typing)return speechOff()
   const mic=stream.getAudioTracks()[0]
-  if(!confirm('Mikrofon akan aktif untuk peserta rapat dan audio akan dikirim ke Gemini. Apakah semua peserta menyetujui?'))return
+  if(!confirm('Mikrofon akan aktif dan transkrip dibagikan ke ruang ini. '+(engine.value==='gemini'?'Audio dikirim ke Gemini. ':'Audio diproses secara lokal. ')+'Apakah semua peserta menyetujui?'))return
   mic.enabled=true;$('mic').textContent='Bisukan'
   const b=$('speech');b.disabled=true
   try{
-   rec=await listen(stream,send,$('hint'))
+   engine.disabled=true;rec=await listen(stream,send,$('hint'),engine.value)
    if(dead||!active||!mic.enabled){rec.abort();return}
    typing=true;b.textContent='Hentikan transkrip saya'
   }catch(e){$('hint').textContent=e.message}
-  finally{b.disabled=false}
+  finally{b.disabled=false;engine.disabled=typing}
  }
  window.addEventListener('pagehide',leave,{once:true})
  return ()=>{window.removeEventListener('pagehide',leave);leave()}

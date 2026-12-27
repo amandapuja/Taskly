@@ -99,3 +99,23 @@ export function extract(text){
  }
  return rows
 }
+
+// Extract key statements verbatim so owners, dates and negations stay intact.
+export function summarize(text){
+ const seen=new Set(),groups=new Map()
+ const rules=[
+  ['Keputusan',/\b(sepakat|putuskan|diputuskan|keputusan|setuju|approved|agreed|decided)\b/i],
+  ['Tenggat',/\b(deadline|tenggat|besok|minggu depan|tanggal|sebelum|paling lambat|tomorrow|due|by friday)\b/i],
+  ['Hambatan & pertanyaan',/\?|\b(belum|menunggu|kendala|masalah|hambatan|blocked|pending|risk)\b/i],
+  ['Tindak lanjut',/\b(akan|tolong|harap|tugas|buat|susun|kirim|siapkan|perlu|will|please|prepare)\b/i]
+ ]
+ for(const line of text.split(/\n+|(?<=[.!?])\s+/)){
+  const s=line.trim(),id=s.toLowerCase().replace(/[.,!?]+$/,'')
+  if(!id||seen.has(id))continue
+  seen.add(id)
+  const label=rules.find(([,re])=>re.test(s))?.[0]||'Pembahasan'
+  if(!groups.has(label))groups.set(label,[])
+  if(groups.get(label).length<3)groups.get(label).push('• '+s)
+ }
+ return [...rules.map(([name])=>name),'Pembahasan'].filter(k=>groups.has(k)).map(k=>k+'\n'+groups.get(k).join('\n')).join('\n\n')
+}

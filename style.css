@@ -293,3 +293,13 @@ footer{padding-right:55px}
 [data-theme=dark] :is(h1,h2,h3,h4,dialog,.box,.tile,.map,.numbers a,aside,.preview){color:var(--ink)}
 @media(max-width:840px){#before,.external{grid-template-columns:minmax(0,1fr);gap:4px}.welcome{padding:12px 0}.welcome h1,.welcome p,.welcome .orb,.welcome .eyebrow{display:none}.welcome a{margin:0;font-size:13px}#lobby{margin:12px auto}.stackArt{display:none}.dashIntro .actions a{font-size:12px;padding:12px}.dashIntro .actions{gap:6px}.taskrow,.person{padding:12px 1px}.dashIntro{border-radius:24px}.external .box{min-width:0}.controls{gap:6px}.controls button{font-size:12px}.work{padding-bottom:96px}.workspace aside{border-radius:0 22px 22px 0}}
 @media(prefers-reduced-motion:reduce){.clap,.orb,.stackArt b{animation:none}}
+
+#side .cloudLink,#side #sync{white-space:normal;color:var(--purple);background:var(--lav);padding:12px 14px;border-radius:16px;overflow-wrap:anywhere}
+#lobby a.primary{color:white;text-align:center;white-space:normal}
+#lobby .inline{align-items:flex-start}
+#lobby .inline input{flex:none}
+#engineInfo{line-height:1.55}
+#engine{background:var(--paper)}
+#botState{font-size:14px}
+#botOpts[hidden]{display:none}
+.together .actions{flex-wrap:wrap}

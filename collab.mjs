@@ -1,4 +1,4 @@
-import {iso,blocked,plan} from './engine.mjs'
+import {summarize,iso,blocked,plan} from './engine.mjs'
 
 export function snapshot(project){
  const {name,tasks,team}=project
@@ -27,7 +27,7 @@ function element(tag,txt,style){
 export function collaboration({host,project,save,toast,broadcast,send,lines}){
  let shared=null,recap='',running=false,ended=false,controller
  const panel=element('section','','box together')
- panel.innerHTML='<header><div><small>RUANG TIM</small><h3 id="projectTitle">Papan bersama</h3></div><div class="actions"><button class="secondary" id="shareBoard">Bagikan papan</button><button class="primary" id="recapNow">Rangkum sekarang</button></div></header><p id="privacy"></p><div id="liveSummary" class="recap" aria-live="polite" hidden></div><div id="sharedTasks" class="board" hidden></div><p id="updates" role="status"></p>'
+ panel.innerHTML='<header><div><small>RUANG TIM</small><h3 id="projectTitle">Papan bersama</h3></div><div class="actions"><button class="secondary" id="shareBoard">Bagikan papan</button><button class="secondary" id="localRecap">Rangkum lokal</button><button class="primary" id="recapNow">Gemini</button></div></header><p id="privacy"></p><div id="liveSummary" class="recap" aria-live="polite" hidden></div><div id="sharedTasks" class="board" hidden></div><p id="updates" role="status"></p>'
  $('live').append(panel)
  $('shareBoard').hidden=$('recapNow').hidden=!host
  $('privacy').textContent=host?'Papan '+project.name+' masih privat. Rangkuman dapat dibagikan tanpa membuka papan.':'Papan dan rangkuman akan muncul ketika dibagikan oleh penyelenggara.'
@@ -111,6 +111,14 @@ export function collaboration({host,project,save,toast,broadcast,send,lines}){
   recap=text
   $('liveSummary').hidden=!text
   $('liveSummary').textContent=text
+ }
+ $('localRecap').hidden=!host
+ $('localRecap').onclick=()=>{
+  if(!host||ended||running)return
+  if(!lines.length)return toast('Belum ada catatan.')
+  if(!confirm('Bagikan rangkuman lokal ke semua peserta?'))return
+  show('Rangkuman lokal · '+lines.length+' catatan\n'+summarize(lines.join('\n')))
+  broadcast({recap})
  }
  $('recapNow').onclick=async()=>{
   if(!host||running||ended)return
