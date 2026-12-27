@@ -16,7 +16,7 @@ function wave(parts){
 export const engines='<label>Mesin transkripsi<select id="engine"><option value="gemini">Gemini · online</option><option value="id">Whisper lokal · Indonesia</option><option value="en">Whisper lokal · Inggris</option></select></label><small id="engineInfo"></small>'
 export function setupEngine(){
  const select=document.getElementById('engine')
- select.value=localStorage.getItem('speech.engine')||'gemini'
+ select.value=localStorage.getItem('speech.engine')||'id'
  select.onchange=()=>{
   localStorage.setItem('speech.engine',select.value)
   document.getElementById('engineInfo').textContent=select.value==='gemini'?'Audio dikirim ke Gemini. Kuota API berlaku.':'Tanpa API key. Model dan pustaka diunduh saat pertama dipakai (±105 MB). Audio diproses di perangkat. Gunakan komputer untuk hasil terbaik.'

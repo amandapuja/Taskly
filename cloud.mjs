@@ -1,9 +1,12 @@
+import {database} from './supabase.mjs'
 import {identity} from './profile.mjs'
 const bucket='taskly-workspace-v1'
 const accountKey=user=>'taskly.v1.'+user.id
 const local=localStorage
-let sdk,writing,timer,label='Puter · cek sinkronisasi'
+let sdk,writing,timer,label='Cloud · cek sinkronisasi'
+const service=identity?.provider==='supabase'?'Supabase':'Puter'
 function load(){
+ if(service==='Supabase')return database()
  if(window.puter)return Promise.resolve(window.puter)
  return sdk??=new Promise((resolve,reject)=>{
   const script=document.createElement('script')
@@ -17,7 +20,7 @@ async function current(api){
  if(!api.auth.isSignedIn())throw Error('Masuk kembali ke Puter.')
  const u=await api.auth.getUser()
  if(!u?.uuid||!u.username)throw Error('Akun belum terverifikasi oleh Puter.')
- return {name:u.username,id:'cloud-'+u.uuid,cloud:true}
+ return {name:u.username,id:'cloud-'+u.uuid,cloud:true,provider:api.auth.login?'supabase':'puter'}
 }
 function show(message){
  label=message
@@ -51,15 +54,7 @@ async function refresh(api,user,allowed=()=>true){
  local.setItem(key+'.rev',remote.rev)
  return true
 }
-export function connect(root,brand,active){
- root.innerHTML='<div class="studio"><header class="top frame">'+brand+'<a class="secondary" href="#overview">Kembali</a></header><section class="box frame" id="lobby"><small>AKUN CLOUD</small><h2>Satu akun, beberapa perangkat</h2><p>Masuk dengan akun Puter yang sama di perangkat lain untuk membuka tugas dan catatan Anda. Perubahan ruang kerja cloud tersimpan otomatis. Puter menyediakan kuota gratis terbatas.</p><label class="inline"><input type="checkbox" id="carry"> Salin proyek aktif beserta anggota, tugas, dan riwayat rapat ke Puter</label><small>Proyek lokal lainnya tetap di sini. Gunakan perangkat pribadi karena salinan tersimpan di browser ini.</small><button id="connect" class="primary" disabled>Menyiapkan Puter…</button><p role="status" id="warn"></p><a href="#login">Masuk dengan profil lokal</a></section></div>'
- const b=document.getElementById('connect'),msg=document.getElementById('warn'),carry=document.getElementById('carry')
- load().then(api=>{
-  b.disabled=false;b.textContent='Lanjutkan dengan Puter ↗'
-  b.onclick=async()=>{
-   b.disabled=true
-   try{
-    if(!api.auth.isSignedIn())await api.auth.signIn()
+async function openAccount(api,b,carry,active){
     const user=await current(api)
     if(!b.isConnected)return
     const key=accountKey(user)
@@ -73,6 +68,33 @@ export function connect(root,brand,active){
     }
     sessionStorage.setItem('taskly.profile',JSON.stringify(user))
     location.replace(location.pathname+'#overview');location.reload()
+}
+export function supabase(root,brand,active){
+ root.innerHTML='<div class="studio"><header class="top frame">'+brand+'<a href="#connect">Puter</a></header><form class="box" id="lobby"><small>AKUN SUPABASE</small><h2>Ruang kerja pribadi</h2><label>Email<input required type="email" autocomplete="email" id="mail"></label><label>Kata sandi<input required type="password" minlength="8" autocomplete="current-password" id="pass"></label><label class="inline"><input type="checkbox" id="carry"> Salin proyek aktif ke akun ini</label><small>Salinan tetap tersimpan di browser. Gunakan perangkat pribadi.</small><button class="primary" disabled>Masuk</button><button class="secondary" disabled id="newAccount">Daftar</button><p role="status" id="warn"></p><a href="#login">Profil lokal</a></form></div>'
+ const form=root.querySelector('form'),warn=form.querySelector('#warn')
+ const disable=value=>form.querySelectorAll('button').forEach(b=>b.disabled=value)
+ database().then(api=>{
+  disable(false)
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   disable(true)
+   try{
+    await api.auth.login(form.querySelector('#mail').value.trim(),form.querySelector('#pass').value,e.submitter?.id==='newAccount')
+    await openAccount(api,form,form.querySelector('#carry'),active)
+   }catch(err){warn.textContent=err.message;disable(false)}
+  }
+ }).catch(err=>{warn.textContent=err.message})
+}
+export function connect(root,brand,active){
+ root.innerHTML='<div class="studio"><header class="top frame">'+brand+'<a class="secondary" href="#overview">Kembali</a></header><section class="box frame" id="lobby"><small>AKUN CLOUD</small><h2>Satu akun, beberapa perangkat</h2><p>Masuk dengan akun Puter yang sama di perangkat lain untuk membuka tugas dan catatan Anda. Perubahan ruang kerja cloud tersimpan otomatis. Puter menyediakan kuota gratis terbatas.</p><label class="inline"><input type="checkbox" id="carry"> Salin proyek aktif beserta anggota, tugas, dan riwayat rapat ke Puter</label><small>Proyek lokal lainnya tetap di sini. Gunakan perangkat pribadi karena salinan tersimpan di browser ini.</small><button id="connect" class="primary" disabled>Menyiapkan Puter…</button><p role="status" id="warn"></p><a href="#supabase">Masuk dengan Supabase</a><a href="#login">Masuk dengan profil lokal</a></section></div>'
+ const b=document.getElementById('connect'),msg=document.getElementById('warn'),carry=document.getElementById('carry')
+ load().then(api=>{
+  b.disabled=false;b.textContent='Lanjutkan dengan Puter ↗'
+  b.onclick=async()=>{
+   b.disabled=true
+   try{
+    if(!api.auth.isSignedIn())await api.auth.signIn()
+    await openAccount(api,b,carry,active)
    }catch(e){msg.textContent=e.message||'Login Puter dibatalkan.';b.disabled=false}
   }
  }).catch(e=>{msg.textContent=e.message;b.textContent='Puter belum terhubung'})
@@ -80,7 +102,7 @@ export function connect(root,brand,active){
 export function schedule(key){
  if(!identity?.cloud)return
  local.setItem(key+'.pending',crypto.randomUUID())
- show('Menyimpan ke Puter…')
+ show('Menyimpan ke '+service+'…')
  clearTimeout(timer);timer=setTimeout(()=>sync(),500)
 }
 export async function sync(manual=false,allowed=()=>false){
@@ -90,7 +112,7 @@ export async function sync(manual=false,allowed=()=>false){
   try{
    const api=await load()
    const user=await current(api)
-   if(user.id!==identity.id)throw Error('Akun Puter berbeda. Silakan masuk ulang.')
+   if(user.id!==identity.id)throw Error('Akun cloud berbeda. Silakan masuk ulang.')
    while(local.getItem(key+'.pending')){
     const pending=local.getItem(key+'.pending')
     const remote=await api.kv.get(bucket)
@@ -105,12 +127,12 @@ export async function sync(manual=false,allowed=()=>false){
     }
     const data=await pack(JSON.parse(local.getItem(key))),rev=crypto.randomUUID()
     if(local.getItem(key+'.pending')!==pending)continue
-    if(!await api.kv.set(bucket,{data,rev}))throw Error('Puter gagal menyimpan.')
+    if(!await api.kv.set(bucket,{data,rev},remote?.rev))throw Error('Puter gagal menyimpan.')
     local.setItem(key+'.rev',rev)
     if(local.getItem(key+'.pending')===pending)local.removeItem(key+'.pending')
    }
    if((manual||allowed())&&await refresh(api,user,manual?()=>true:allowed)){location.reload();return}
-   show('✓ Puter · Sinkronkan')
+   show('✓ '+service+' · Sinkronkan')
   }catch(e){show('↻ '+(e.message||'Sinkronisasi tertunda').slice(0,100))}
  })().finally(()=>{writing=null})
  return writing
@@ -119,8 +141,9 @@ export async function disconnect(){
  if(identity?.cloud){
   await sync()
   if(local.getItem(accountKey(identity)+'.pending')&&!confirm('Belum tersinkron. Keluar dan simpan perubahan hanya di browser ini?'))return
-  try{await (await load()).auth.signOut()}catch{alert('Keluar dari Taskly. Sesi Puter mungkin masih aktif.')}
+  try{await (await load()).auth.signOut()}catch{alert('Keluar dari Taskly. Sesi cloud mungkin masih aktif.')}
  }
+ sessionStorage.removeItem('taskly.code')
  sessionStorage.removeItem('taskly.profile')
  location.replace(location.pathname+'#home');location.reload()
 }
